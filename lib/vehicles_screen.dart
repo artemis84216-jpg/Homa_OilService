@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'database_helper.dart';
+import 'homa_plate.dart';
 import 'license_manager.dart';
 import 'app_utils.dart';
 
@@ -15,6 +16,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
   List<Map<String, dynamic>> _filteredVehicles = [];
   List<Map<String, dynamic>> _customers = [];
   bool _isLoading = true;
+  int? _leavingId; // vehicle whose plate is animating out before delete
   final _searchController = TextEditingController();
 
   @override
@@ -209,13 +211,14 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
       }
     }
 
-    final plateController = TextEditingController(text: veh?['plate_number']?.toString() ?? '');
+    final plateController = HomaPlate.controllerFor(veh?['plate_number']?.toString());
     final brandController = TextEditingController(text: veh?['brand']?.toString() ?? '');
     final modelController = TextEditingController(text: veh?['model']?.toString() ?? '');
     final mileageController = TextEditingController(text: (veh?['current_mileage'] ?? 0).toString());
     final notesController = TextEditingController(text: veh?['notes']?.toString() ?? '');
 
     Map<String, dynamic>? selectedCustomer;
+    var plateShown = true;
     if (veh?['customer_id'] != null) {
       for (final c in _customers) {
         if (c['id'] == veh!['customer_id']) {
@@ -234,7 +237,9 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             backgroundColor: AppTheme.cardBlack,
             title: Text(isEdit ? 'ویرایش خودرو' : 'افزودن خودرو', style: const TextStyle(color: AppTheme.gold)),
             content: SingleChildScrollView(
-              child: Column(
+              child: SizedBox(
+                width: 440,
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
@@ -289,7 +294,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  TextField(controller: plateController, style: const TextStyle(color: AppTheme.textWhite, fontWeight: FontWeight.bold), decoration: const InputDecoration(labelText: 'شماره پلاک *', prefixIcon: Icon(Icons.directions_car, color: AppTheme.gold))),
+                  HomaPlateField(controller: plateController, shown: plateShown),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -304,18 +309,25 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                   TextField(controller: notesController, maxLines: 2, style: const TextStyle(color: AppTheme.textWhite), decoration: const InputDecoration(labelText: 'یادداشت', prefixIcon: Icon(Icons.notes, color: AppTheme.gold))),
                 ],
               ),
+              ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف', style: TextStyle(color: AppTheme.textGrey))),
+              TextButton(
+                onPressed: () async {
+                  setStateDialog(() => plateShown = false);
+                  await Future.delayed(HomaPlate.leaveTime);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('انصراف', style: TextStyle(color: AppTheme.textGrey))),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: AppTheme.gold, foregroundColor: Colors.black),
                 onPressed: () async {
-                  if (plateController.text.trim().isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('شماره پلاک الزامی است'), backgroundColor: Colors.red));
+                  if (!plateController.isCompleted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پلاک را کامل وارد کنید'), backgroundColor: Colors.red));
                     return;
                   }
                   final vehData = {
-                    'plate_number': plateController.text.trim(),
+                    'plate_number': plateController.text(),
                     'brand': brandController.text.trim(),
                     'model': modelController.text.trim(),
                     'customer_id': selectedCustomer?['id'],
@@ -327,6 +339,8 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                   } else {
                     await DatabaseHelper.instance.insertVehicle(vehData);
                   }
+                  setStateDialog(() => plateShown = false);
+                  await Future.delayed(HomaPlate.leaveTime);
                   if (ctx.mounted) Navigator.pop(ctx);
                   _loadData();
                 },
@@ -356,6 +370,8 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
       ),
     );
     if (confirm == true) {
+      setState(() => _leavingId = id);
+      await Future.delayed(HomaPlate.leaveTime);
       await DatabaseHelper.instance.deleteVehicle(id);
       _loadData();
     }
@@ -413,8 +429,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                           return Card(
                             margin: const EdgeInsets.only(bottom: 12),
                             child: ListTile(
-                              leading: CircleAvatar(backgroundColor: AppTheme.oilBlue.withOpacity(0.2), child: const Icon(Icons.directions_car, color: AppTheme.oilBlue)),
-                              title: Text(v['plate_number'] ?? '', style: const TextStyle(color: AppTheme.textWhite, fontWeight: FontWeight.bold, fontSize: 16)),
+                              title: Align(alignment: AlignmentDirectional.centerStart, child: HomaPlateView(text: v['plate_number']?.toString(), shown: v['id'] != _leavingId)),
                               subtitle: Text(
                                 '${v['brand'] ?? ''} ${v['model'] ?? ''} | ${formatNumber((v['current_mileage'] ?? 0).toInt())} کیلومتر\nمالک: ${v['customer_name'] ?? 'ثبت نشده'} | ${v['customer_phone'] ?? '-'}',
                                 style: const TextStyle(color: AppTheme.textGrey),
