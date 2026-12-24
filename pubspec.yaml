@@ -25,7 +25,12 @@ dependencies:
   mobile_scanner: ^5.1.1
   flutter_exit_app: ^2.1.2
   android_intent_plus: ^5.1.0   # <-- این خط اضافه شد
-  iran_plate: ^0.6.1
+  # TODO: بعد از انتشار روی pub.dev بشه iran_plate: ^0.6.1 و plate_core: ^0.12.6
+  iran_plate:
+    git:
+      url: https://github.com/ArAd1Beyranvand/iran-plate.git
+      ref: ts-publish-ready
+      path: flutter
   plate_core: ^0.12.6
 
 dev_dependencies:
@@ -35,3 +40,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+# iran_plate خودش plate_core را از pub.dev می‌خواهد؛ تا انتشار 0.12.6 از گیت می‌گیریم
+dependency_overrides:
+  plate_core:
+    git:
+      url: https://github.com/ArAd1Beyranvand/plate-core.git
+      ref: agent/epic-gates
+      path: flutter
